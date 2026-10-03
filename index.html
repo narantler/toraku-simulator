@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>東証プライム 翌日騰落レシオ シミュレーター</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .heat-extreme-hot { background-color: #fee2e2; color: #991b1b; border-color: #ef4444; }
+    .heat-hot { background-color: #ffedd5; color: #9a3412; border-color: #f97316; }
+    .heat-neutral { background-color: #f3f4f6; color: #1f2937; border-color: #d1d5db; }
+    .heat-cool { background-color: #e0f2fe; color: #075985; border-color: #38bdf8; }
+    .heat-extreme-cool { background-color: #dbeafe; color: #1e40af; border-color: #3b82f6; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen py-8 px-4">
+  <div class="max-w-4xl mx-auto space-y-6">
+    
+    <!-- ヘッダー -->
+    <header class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <span>📈</span> 東証プライム 翌日騰落レシオ シミュレーター
+        </h1>
+        <p class="text-sm text-slate-500 mt-1">
+          最新データ日: <span id="latestDate" class="font-semibold text-slate-700">-</span>
+        </p>
+      </div>
+      <div class="text-xs bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full">
+        全銘柄数: 1,600銘柄固定
+      </div>
+    </header>
+
+    <!-- スライダーエリア -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5">
+      <div class="flex justify-between items-center">
+        <h2 class="font-bold text-lg text-slate-800">翌日の市場シミュレーション</h2>
+        <span class="text-xs text-slate-400">左右にスライドして翌日を仮定</span>
+      </div>
+
+      <div>
+        <input id="upSlider" type="range" min="0" max="1600" value="800" step="10" 
+               class="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+      </div>
+
+      <!-- 値上がり / 値下がり表示メーター -->
+      <div class="grid grid-cols-2 gap-4 text-center">
+        <div class="bg-red-50 border border-red-100 p-4 rounded-xl">
+          <div class="text-xs font-semibold text-red-600">想定 値上がり銘柄数</div>
+          <div class="text-2xl font-bold text-red-700 mt-1"><span id="upCount">800</span> <span class="text-sm font-normal">銘柄</span></div>
+          <div class="text-xs text-red-500 mt-0.5"><span id="upPct">50.0</span>%</div>
+        </div>
+        <div class="bg-blue-50 border border-blue-100 p-4 rounded-xl">
+          <div class="text-xs font-semibold text-blue-600">想定 値下がり銘柄数</div>
+          <div class="text-2xl font-bold text-blue-700 mt-1"><span id="downCount">800</span> <span class="text-sm font-normal">銘柄</span></div>
+          <div class="text-xs text-blue-500 mt-0.5"><span id="downPct">50.0</span>%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ヒートマップカード (6, 10, 15, 25日) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="cardsContainer">
+      <!-- JavaScriptで動的生成 -->
+    </section>
+
+    <!-- 推移チャート -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+      <h2 class="font-bold text-lg text-slate-800">直近推移と翌日着地点</h2>
+      <div class="h-72">
+        <canvas id="ratioChart"></canvas>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const TOTAL_STOCKS = 1600;
+    const WINDOWS = [6, 10, 15, 25];
+    let historicalData = [];
+    let chartInstance = null;
+
+    // ヒートマップ判定
+    function getHeatmapClass(ratio) {
+      if (ratio >= 130) return { cls: 'heat-extreme-hot', text: '極めて過熱 (130%↑)' };
+      if (ratio >= 120) return { cls: 'heat-hot', text: '買われすぎ (120〜130%)' };
+      if (ratio >= 100) return { cls: 'heat-hot', text: 'やや強気 (100〜120%)' };
+      if (ratio >= 80) return { cls: 'heat-neutral', text: '中立 (80〜100%)' };
+      if (ratio >= 70) return { cls: 'heat-cool', text: 'やや売られすぎ (70〜80%)' };
+      return { cls: 'heat-extreme-cool', text: '底値圏・売られすぎ (70%↓)' };
+    }
+
+    // レシオ計算
+    function calcRatio(dataSlice) {
+      const upSum = dataSlice.reduce((acc, cur) => acc + cur.up, 0);
+      const downSum = dataSlice.reduce((acc, cur) => acc + cur.down, 0);
+      return downSum > 0 ? (upSum / downSum) * 100 : 0;
+    }
+
+    // 更新処理
+    function updateSimulation() {
+      const upVal = parseInt(document.getElementById('upSlider').value);
+      const downVal = TOTAL_STOCKS - upVal;
+
+      document.getElementById('upCount').textContent = upVal.toLocaleString();
+      document.getElementById('downCount').textContent = downVal.toLocaleString();
+      document.getElementById('upPct').textContent = ((upVal / TOTAL_STOCKS) * 100).toFixed(1);
+      document.getElementById('downPct').textContent = ((downVal / TOTAL_STOCKS) * 100).toFixed(1);
+
+      const simDay = { date: '翌日(想定)', up: upVal, down: downVal };
+      const extendedData = [...historicalData, simDay];
+
+      const cardsHtml = WINDOWS.map(w => {
+        // 当日レシオ
+        const currentSlice = historicalData.slice(-w);
+        const currentRatio = calcRatio(currentSlice);
+
+        // 翌日レシオ
+        const nextSlice = extendedData.slice(-w);
+        const nextRatio = calcRatio(nextSlice);
+        const diff = nextRatio - currentRatio;
+
+        // 外れるデータ (w営業日前)
+        const droppedDay = historicalData[historicalData.length - w];
+        const heat = getHeatmapClass(nextRatio);
+
+        return `
+          <div class="border rounded-2xl p-4 flex flex-col justify-between shadow-sm transition-all ${heat.cls}">
+            <div>
+              <div class="text-xs font-bold opacity-80">${w}日 騰落レシオ</div>
+              <div class="text-3xl font-extrabold my-2">${nextRatio.toFixed(2)}<span class="text-base font-normal">%</span></div>
+              <div class="text-xs font-medium mb-2">
+                前日比: <b>${diff >= 0 ? '+' : ''}${diff.toFixed(2)} pt</b> (現在: ${currentRatio.toFixed(2)}%)
+              </div>
+            </div>
+            <div class="border-t border-black/10 pt-2 mt-2 text-[11px] opacity-90 leading-relaxed">
+              <div class="font-semibold mb-0.5">${heat.text}</div>
+              <div class="text-[10px] text-slate-500">外れる日: ${droppedDay ? droppedDay.date : '-'}</div>
+              <div class="text-[10px] text-slate-500">値上: ${droppedDay ? droppedDay.up : 0} / 値下: ${droppedDay ? droppedDay.down : 0}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('cardsContainer').innerHTML = cardsHtml;
+      updateChart(extendedData);
+    }
+
+    // チャート描画
+    function initChart() {
+      const ctx = document.getElementById('ratioChart').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels: [], datasets: [] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { boxWidth: 12 } }
+          },
+          scales: {
+            y: {
+              min: 50,
+              max: 160,
+              grid: { color: '#f1f5f9' }
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function updateChart(extendedData) {
+      const displayDays = 20;
+      const recent = extendedData.slice(-displayDays);
+      const labels = recent.map(d => d.date.slice(5)); // MM-DD表示
+
+      const colors = { 6: '#f97316', 10: '#a855f7', 15: '#06b6d4', 25: '#ec4899' };
+
+      const datasets = WINDOWS.map(w => {
+        const points = recent.map((item, idx) => {
+          const globalIdx = extendedData.length - displayDays + idx;
+          if (globalIdx + 1 < w) return null;
+          const slice = extendedData.slice(globalIdx + 1 - w, globalIdx + 1);
+          return calcRatio(slice);
+        });
+
+        return {
+          label: `${w}日`,
+          data: points,
+          borderColor: colors[w],
+          backgroundColor: colors[w],
+          borderWidth: 2,
+          pointRadius: points.map((p, i) => i === points.length - 1 ? 6 : 2),
+          pointHoverRadius: 6,
+          tension: 0.2
+        };
+      });
+
+      chartInstance.data.labels = labels;
+      chartInstance.data.datasets = datasets;
+      chartInstance.update('none');
+    }
+
+    // データ読み込みと初期化
+    fetch('data.json')
+      .then(res => res.json())
+      .then(data => {
+        historicalData = data.sort((a, b) => a.date.localeCompare(b.date));
+        document.getElementById('latestDate').textContent = historicalData[historicalData.length - 1].date;
+        initChart();
+        updateSimulation();
+        document.getElementById('upSlider').addEventListener('input', updateSimulation);
+      })
+      .catch(err => {
+        console.error('データ読み込み失敗:', err);
+        alert('data.json の読み込みに失敗しました。');
+      });
+  </script>
+</body>
+</html>
