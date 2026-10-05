@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 # ページ設定
 st.set_page_config(page_title="東証プライム 騰落レシオ シミュレーター", layout="wide")
 
-TOTAL_STOCKS = 1600
+TOTAL_STOCKS = 1500
 DATA_FILE = "data/toraku_data.csv"
 
 # --- データ読み込み・保存関数 ---
