@@ -2,8 +2,8 @@ name: Daily Toraku Data Update
 
 on:
   schedule:
-    # 平日(月〜金)の日本時間 15:35 (UTC 06:35) に自動実行
-    - cron: '35 6 * * 1-5'
+    # 平日(月〜金)の日本時間 16:35 (UTC 07:35) に自動実行
+    - cron: '35 7 * * 1-5'
   workflow_dispatch: # 手動実行ボタン
 
 jobs:
