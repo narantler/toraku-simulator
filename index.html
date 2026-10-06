@@ -203,7 +203,7 @@
     }
 
     // データ読み込みと初期化
-    fetch('data.json')
+    fetch('data.json?t=' + new Date().getTime())
       .then(res => res.json())
       .then(data => {
         historicalData = data.sort((a, b) => a.date.localeCompare(b.date));
