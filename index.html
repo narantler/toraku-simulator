@@ -27,8 +27,21 @@
           最新データ日: <span id="latestDate" class="font-semibold text-slate-700">-</span>
         </p>
       </div>
-      <div class="text-xs bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full">
-        全銘柄数: 1,500銘柄固定
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="inline-flex items-center bg-slate-100 p-1 rounded-full text-xs" role="group" aria-label="短期平均の切り替え">
+          <span class="px-2 text-slate-500 font-medium">短期:</span>
+          <button id="btnWindow6" type="button" onclick="setShortWindow(6)"
+                  class="px-3 py-1 rounded-full font-semibold transition-colors bg-white text-slate-900 shadow-sm">
+            6日
+          </button>
+          <button id="btnWindow5" type="button" onclick="setShortWindow(5)"
+                  class="px-3 py-1 rounded-full font-semibold transition-colors text-slate-600 hover:text-slate-900">
+            5日
+          </button>
+        </div>
+        <div class="text-xs bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full">
+          全銘柄数: 1,500銘柄固定
+        </div>
       </div>
     </header>
 
@@ -59,7 +72,7 @@
       </div>
     </section>
 
-    <!-- ヒートマップカード (6, 10, 15, 25日) -->
+    <!-- ヒートマップカード (5または6, 10, 15, 25日) -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="cardsContainer">
       <!-- JavaScriptで動的生成 -->
     </section>
@@ -76,9 +89,26 @@
 
   <script>
     const TOTAL_STOCKS = 1500;
-    const WINDOWS = [6, 10, 15, 25];
+    let shortWindow = 6;
     let historicalData = [];
     let chartInstance = null;
+
+    function getWindows() {
+      return [shortWindow, 10, 15, 25];
+    }
+
+    function setShortWindow(days) {
+      shortWindow = days;
+      const btn6 = document.getElementById('btnWindow6');
+      const btn5 = document.getElementById('btnWindow5');
+      const activeCls = 'px-3 py-1 rounded-full font-semibold transition-colors bg-white text-slate-900 shadow-sm';
+      const inactiveCls = 'px-3 py-1 rounded-full font-semibold transition-colors text-slate-600 hover:text-slate-900';
+      btn6.className = days === 6 ? activeCls : inactiveCls;
+      btn5.className = days === 5 ? activeCls : inactiveCls;
+      if (historicalData.length > 0) {
+        updateSimulation();
+      }
+    }
 
     // ヒートマップ判定
     function getHeatmapClass(ratio) {
@@ -110,7 +140,7 @@
       const simDay = { date: '翌日(想定)', up: upVal, down: downVal };
       const extendedData = [...historicalData, simDay];
 
-      const cardsHtml = WINDOWS.map(w => {
+      const cardsHtml = getWindows().map(w => {
         // 当日レシオ
         const currentSlice = historicalData.slice(-w);
         const currentRatio = calcRatio(currentSlice);
@@ -175,9 +205,9 @@
       const recent = extendedData.slice(-displayDays);
       const labels = recent.map(d => d.date.slice(5)); // MM-DD表示
 
-      const colors = { 6: '#f97316', 10: '#a855f7', 15: '#06b6d4', 25: '#ec4899' };
+      const colors = { 5: '#f97316', 6: '#f97316', 10: '#a855f7', 15: '#06b6d4', 25: '#ec4899' };
 
-      const datasets = WINDOWS.map(w => {
+      const datasets = getWindows().map(w => {
         const points = recent.map((item, idx) => {
           const globalIdx = extendedData.length - displayDays + idx;
           if (globalIdx + 1 < w) return null;
